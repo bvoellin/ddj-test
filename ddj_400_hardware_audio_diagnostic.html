@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DDJ-400 Hardware &amp; Audio Diagnostic</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-main: #0f0e0c;
+      --bg-panel: #171512;
+      --bg-elevated: #211d18;
+      --border-dim: rgba(255, 168, 52, 0.2);
+      --border-bright: rgba(255, 168, 52, 0.55);
+      --amber: #ff9f1c;
+      --amber-bright: #ffd180;
+      --amber-dim: #9c723c;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--bg-main);
+      color: #f5e6d3;
+      background-image:
+        radial-gradient(circle at 50% 0%, rgba(255, 159, 28, 0.08), transparent 55%),
+        repeating-linear-gradient(
+          0deg,
+          rgba(0, 0, 0, 0.14) 0px,
+          rgba(0, 0, 0, 0.14) 1px,
+          transparent 1px,
+          transparent 3px
+        );
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .hifi-panel {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-dim);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 180, 80, 0.06);
+    }
+
+    .hifi-btn {
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-dim);
+      color: #f5e6d3;
+      transition: all 0.15s ease;
+    }
+
+    .hifi-btn:hover {
+      border-color: var(--border-bright);
+      background-color: rgba(255, 159, 28, 0.14);
+      color: var(--amber-bright);
+    }
+
+    .hifi-btn:active {
+      transform: scale(0.98);
+    }
+
+    .hifi-btn.active-toggle {
+      background-color: rgba(255, 159, 28, 0.22);
+      border-color: var(--amber);
+      color: var(--amber-bright);
+      box-shadow: 0 0 14px rgba(255, 159, 28, 0.28);
+    }
+
+    /* Custom sleek scrollbar for MIDI log */
+    .midi-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .midi-scroll::-webkit-scrollbar-track {
+      background: #12100d;
+    }
+    .midi-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 159, 28, 0.35);
+      border-radius: 9999px;
+    }
+
+    /* LED indicator dot */
+    .led-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      background-color: #3a3126;
+      transition: all 0.08s ease;
+    }
+    .led-dot.lit {
+      background-color: #ff9f1c;
+      box-shadow: 0 0 10px #ff9f1c, 0 0 4px #ffd180;
+    }
+  </style>
+</head>
+<body class="min-h-screen p-3 sm:p-5 md:p-6">
+
+  <div class="max-w-6xl mx-auto space-y-4">
+
+    <!-- =========================================================
+         PANEL 1: SYSTEM & CONNECTION STATUS HEADER
+         ========================================================= -->
+    <header class="hifi-panel rounded-2xl p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center shrink-0">
+            <span class="font-mono-tech text-amber-400 font-bold text-sm">400</span>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-amber-300">
+              DDJ-400 Hardware &amp; Audio Diagnostic
+            </h1>
+            <p class="text-xs text-amber-200/60">
+              USB MIDI I/O • 4-Channel Audio Routing • Hardware LED Verification
+            </p>
+          </div>
+        </div>
+
+        <!-- Primary User-Gesture Unlock Button -->
+        <button id="btn-init" class="w-full sm:w-auto px-5 py-3 rounded-xl font-mono-tech text-xs sm:text-sm font-bold uppercase tracking-wider bg-amber-500 hover:bg-amber-400 text-zinc-950 shadow-[0_0_20px_rgba(245,158,11,0.35)] transition active:scale-95">
+          Initialize MIDI &amp; Audio
+        </button>
+      </div>
+
+      <!-- Inline System Toast / Notice -->
+      <div id="status-banner" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-mono-tech border"></div>
+
+      <!-- Live Status Badges Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <!-- Secure Context -->
+        <div class="rounded-xl bg-black/35 border border-amber-500/15 p-3">
+          <div class="text-[10px] font-mono-tech uppercase tracking-wider text-amber-200/50 mb-1">Secure Context</div>
+          <div id="badge-secure" class="font-mono-tech text-xs font-semibold text-zinc-300">Checking...</div>
+        </div>
+
+        <!-- Web MIDI API Support -->
+        <div class="rounded-xl bg-black/35 border border-amber-500/15 p-3">
+          <div class="text-[10px] font-mono-tech uppercase tracking-wider text-amber-200/50 mb-1">Web MIDI API</div>
+          <div id="badge-midi-api" class="font-mono-tech text-xs font-semibold text-zinc-300">Checking...</div>
+        </div>
+
+        <!-- AudioContext maxChannelCount -->
+        <div class="rounded-xl bg-black/35 border border-amber-500/15 p-3">
+          <div class="text-[10px] font-mono-tech uppercase tracking-wider text-amber-200/50 mb-1">USB Audio Channels</div>
+          <div id="badge-channels" class="font-mono-tech text-xs font-semibold text-zinc-400">Not Initialized</div>
+        </div>
+
+        <!-- AudioContext Sample Rate & Latency -->
+        <div class="rounded-xl bg-black/35 border border-amber-500/15 p-3">
+          <div class="text-[10px] font-mono-tech uppercase tracking-wider text-amber-200/50 mb-1">Audio Engine</div>
+          <div id="badge-engine" class="font-mono-tech text-xs font-semibold text-zinc-400">— Hz • — ms</div>
+        </div>
+      </div>
+
+      <!-- Detected MIDI Input & Output Device Selectors -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+        <div class="rounded-xl bg-black/35 border border-amber-500/15 p-3 flex flex-col gap-1.5">
+          <div class="flex items-center justify-between">
+            <label for="select-midi-in" class="text-[10px] font-mono-tech uppercase tracking-wider text-amber-200/60">MIDI Input Device</label>
+            <span id="badge-ddj-in" class="hidden text-[10px] font-mono-tech font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">DDJ-400 DETECTED</span>
+          </div>
+          <select id="select-midi-in" class="w-full rounded-lg bg-zinc-950 border border-amber-500/25 px-3 py-2 text-xs font-mono-tech text-amber-100 focus:outline-none focus:border-amber-400">
+            <option value="">Click "Initialize MIDI &amp; Audio" first</option>
+          </select>
+        </div>
+
+        <div class="rounded-xl bg-black/35 border border-amber-500/15 p-3 flex flex-col gap-1.5">
+          <div class="flex items-center justify-between">
+            <label for="select-midi-out" class="text-[10px] font-mono-tech uppercase tracking-wider text-amber-200/60">MIDI Output Device (LEDs)</label>
+            <span id="badge-ddj-out" class="hidden text-[10px] font-mono-tech font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">DDJ-400 DETECTED</span>
+          </div>
+          <select id="select-midi-out" class="w-full rounded-lg bg-zinc-950 border border-amber-500/25 px-3 py-2 text-xs font-mono-tech text-amber-100 focus:outline-none focus:border-amber-400">
+            <option value="">Click "Initialize MIDI &amp; Audio" first</option>
+          </select>
+        </div>
+      </div>
+    </header>
+
+    <!-- =========================================================
+         MIDDLE GRID: AUDIO ROUTING TESTER & LED OUTPUT TESTER
+         ========================================================= -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+      <!-- ==================== PANEL 2: 4-CHANNEL USB AUDIO ROUTING TESTER ==================== -->
+      <section class="hifi-panel rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-amber-300 uppercase tracking-wider font-mono-tech">2. 4-Channel USB Audio Tester</h2>
+              <p class="text-xs text-amber-200/60 mt-0.5">Discrete ChannelMergerNode(4) routing test tones</p>
+            </div>
+            <span id="audio-route-readout" class="font-mono-tech text-[11px] px-2.5 py-1 rounded-lg bg-black/40 border border-amber-500/20 text-amber-200/80">
+              Idle
+            </span>
+          </div>
+
+          <!-- Master Out Buttons (Ch 1 & 2) -->
+          <div>
+            <div class="text-[10px] font-mono-tech uppercase tracking-wider text-amber-200/50 mb-1.5">Master RCA Output (Ch 1–2)</div>
+            <div class="grid grid-cols-3 gap-2">
+              <button data-audio-test="ch1" class="hifi-btn rounded-xl py-2.5 px-2 text-xs font-mono-tech font-semibold">
+                Ch 1<span class="block text-[10px] text-amber-200/50 font-normal">Master L • 440Hz</span>
+              </button>
+              <button data-audio-test="ch2" class="hifi-btn rounded-xl py-2.5 px-2 text-xs font-mono-tech font-semibold">
+                Ch 2<span class="block text-[10px] text-amber-200/50 font-normal">Master R • 523Hz</span>
+              </button>
+              <button data-audio-test="ch12" class="hifi-btn rounded-xl py-2.5 px-2 text-xs font-mono-tech font-semibold">
+                Ch 1+2<span class="block text-[10px] text-amber-200/50 font-normal">Master Stereo</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Headphone Cue Buttons (Ch 3 & 4) -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[10px] font-mono-tech uppercase tracking-wider text-amber-200/50">Headphone Cue Jack (Ch 3–4)</span>
+              <span id="ch34-warn-badge" class="hidden text-[10px] font-mono-tech font-bold px-2 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/40">
+                maxChannelCount &lt; 4
+              </span>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <button data-audio-test="ch3" class="ch34-btn hifi-btn rounded-xl py-2.5 px-2 text-xs font-mono-tech font-semibold">
+                Ch 3<span class="block text-[10px] text-amber-200/50 font-normal">Cue L • 659Hz</span>
+              </button>
+              <button data-audio-test="ch4" class="ch34-btn hifi-btn rounded-xl py-2.5 px-2 text-xs font-mono-tech font-semibold">
+                Ch 4<span class="block text-[10px] text-amber-200/50 font-normal">Cue R • 784Hz</span>
+              </button>
+              <button data-audio-test="ch34" class="ch34-btn hifi-btn rounded-xl py-2.5 px-2 text-xs font-mono-tech font-semibold">
+                Ch 3+4<span class="block text-[10px] text-amber-200/50 font-normal">Cue Stereo</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Cycle All 4 Channels -->
+          <button id="btn-cycle-audio" class="hifi-btn w-full rounded-xl py-2.5 px-4 text-xs font-mono-tech font-bold uppercase tracking-wider">
+            Cycle All 4 Channels (1 → 2 → 3 → 4 • 600ms)
+          </button>
+        </div>
+
+        <!-- Enumerate Audio Output Devices -->
+        <div class="pt-3 border-t border-amber-500/15 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] font-mono-tech uppercase tracking-wider text-amber-200/50">Detected Audio Output Endpoints</span>
+            <button id="btn-list-audio" class="hifi-btn rounded-lg px-3 py-1.5 text-[11px] font-mono-tech font-semibold">
+              List Audio Output Devices
+            </button>
+          </div>
+          <div id="audio-devices-list" class="rounded-xl bg-black/40 border border-amber-500/15 p-2.5 text-[11px] font-mono-tech text-amber-100/75 min-h-[54px] max-h-28 overflow-y-auto midi-scroll">
+            Click "List Audio Output Devices" to inspect USB audio endpoints.
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PANEL 3: DDJ-400 HARDWARE LED OUTPUT TESTER ==================== -->
+      <section class="hifi-panel rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-amber-300 uppercase tracking-wider font-mono-tech">3. DDJ-400 LED Output Tester</h2>
+              <p class="text-xs text-amber-200/60 mt-0.5">Sends MIDI Note-On (0x7F) / Off (0x00) to hardware</p>
+            </div>
+            <button id="btn-all-leds-off" class="px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 font-mono-tech text-[11px] font-bold transition">
+              All LEDs Off
+            </button>
+          </div>
+
+          <!-- 4-Beat Pad Chasers -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button id="btn-chase-d1" class="hifi-btn rounded-xl p-3 flex items-center justify-between text-left">
+              <div>
+                <div class="font-mono-tech text-xs font-bold">Deck 1 Beat Chase</div>
+                <div class="font-mono-tech text-[10px] text-amber-200/50">Ch 8 (0x97) • Pads 1–4</div>
+              </div>
+              <div class="flex gap-1" id="vis-chase-d1">
+                <span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span>
+              </div>
+            </button>
+
+            <button id="btn-chase-d2" class="hifi-btn rounded-xl p-3 flex items-center justify-between text-left">
+              <div>
+                <div class="font-mono-tech text-xs font-bold">Deck 2 Beat Chase</div>
+                <div class="font-mono-tech text-[10px] text-amber-200/50">Ch 10 (0x99) • Pads 1–4</div>
+              </div>
+              <div class="flex gap-1" id="vis-chase-d2">
+                <span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span>
+              </div>
+            </button>
+          </div>
+
+          <!-- Loop IN / OUT Track Progress States -->
+          <div>
+            <div class="text-[10px] font-mono-tech uppercase tracking-wider text-amber-200/50 mb-1.5">
+              Loop IN (0x10) / OUT (0x11) Progress Test — Decks 1 &amp; 2
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <button data-loop-mode="half" class="loop-mode-btn hifi-btn rounded-xl py-2 px-2 text-xs font-mono-tech font-semibold">
+                0–50%<span class="block text-[10px] text-amber-200/50 font-normal">IN Blink</span>
+              </button>
+              <button data-loop-mode="both" class="loop-mode-btn hifi-btn rounded-xl py-2 px-2 text-xs font-mono-tech font-semibold">
+                50%+<span class="block text-[10px] text-amber-200/50 font-normal">Both Blink</span>
+              </button>
+              <button data-loop-mode="fast" class="loop-mode-btn hifi-btn rounded-xl py-2 px-2 text-xs font-mono-tech font-semibold">
+                &lt;1 Min<span class="block text-[10px] text-amber-200/50 font-normal">Fast Blink</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Play / Cue Flash -->
+          <button id="btn-play-cue-flash" class="hifi-btn w-full rounded-xl py-2.5 px-4 text-xs font-mono-tech font-semibold flex items-center justify-between">
+            <span>Play (0x0B) / Cue (0x0C) Flash — Decks 1 &amp; 2</span>
+            <span id="play-cue-state" class="text-[10px] text-amber-200/60">OFF</span>
+          </button>
+        </div>
+
+        <!-- Manual Raw MIDI Sender -->
+        <div class="pt-3 border-t border-amber-500/15 space-y-2">
+          <div class="text-[10px] font-mono-tech uppercase tracking-wider text-amber-200/50">Manual Raw MIDI Probe (Hex)</div>
+          <div class="grid grid-cols-4 gap-2">
+            <input id="raw-status" type="text" maxlength="2" value="90" placeholder="90" aria-label="Status Hex"
+              class="rounded-lg bg-zinc-950 border border-amber-500/25 px-2.5 py-2 text-xs font-mono-tech text-amber-200 text-center uppercase focus:outline-none focus:border-amber-400" />
+            <input id="raw-d1" type="text" maxlength="2" value="0B" placeholder="0B" aria-label="Data 1 Hex"
+              class="rounded-lg bg-zinc-950 border border-amber-500/25 px-2.5 py-2 text-xs font-mono-tech text-amber-200 text-center uppercase focus:outline-none focus:border-amber-400" />
+            <input id="raw-d2" type="text" maxlength="2" value="7F" placeholder="7F" aria-label="Data 2 Hex"
+              class="rounded-lg bg-zinc-950 border border-amber-500/25 px-2.5 py-2 text-xs font-mono-tech text-amber-200 text-center uppercase focus:outline-none focus:border-amber-400" />
+            <button id="btn-send-raw" class="hifi-btn rounded-lg py-2 px-2 text-xs font-mono-tech font-bold text-amber-300">
+              Send
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- =========================================================
+         PANEL 4: LIVE MIDI INPUT MONITOR
+         ========================================================= -->
+    <section class="hifi-panel rounded-2xl p-4 sm:p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-bold text-amber-300 uppercase tracking-wider font-mono-tech">4. Live MIDI Input Monitor</h2>
+          <p class="text-xs text-amber-200/60">Press Load 1/2, turn Browse, hit Play/Cue, or move Crossfader to verify</p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span class="font-mono-tech text-xs px-2.5 py-1.5 rounded-lg bg-black/40 border border-amber-500/20 text-amber-300">
+            RX: <strong id="midi-rx-count">0</strong>
+          </span>
+          <button id="btn-pause-log" class="hifi-btn rounded-lg px-3 py-1.5 text-xs font-mono-tech font-semibold">
+            Pause Log
+          </button>
+          <button id="btn-clear-log" class="hifi-btn rounded-lg px-3 py-1.5 text-xs font-mono-tech font-semibold">
+            Clear Log
+          </button>
+        </div>
+      </div>
+
+      <!-- Log Table Container -->
+      <div class="rounded-xl bg-black/50 border border-amber-500/20 overflow-hidden">
+        <div class="grid grid-cols-12 gap-2 px-3 py-2 bg-amber-500/10 border-b border-amber-500/20 font-mono-tech text-[10px] uppercase tracking-wider text-amber-300/80">
+          <div class="col-span-2">Time</div>
+          <div class="col-span-2">Hex</div>
+          <div class="col-span-2">Ch / Type</div>
+          <div class="col-span-2">Note / CC</div>
+          <div class="col-span-1">Val</div>
+          <div class="col-span-3">DDJ-400 Control</div>
+        </div>
+        <div id="midi-log" class="h-56 overflow-y-auto midi-scroll divide-y divide-amber-500/10 font-mono-tech text-xs">
+          <div class="p-4 text-center text-amber-200/40">
+            Waiting for MIDI messages... Initialize above and touch any control on your DDJ-400.
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    /* =========================================================
+       APPLICATION STATE
+       ========================================================= */
+    const app = {
+      audioCtx: null,
+      merger: null,
+      midiAccess: null,
+      selectedInput: null,
+      selectedOutput: null,
+      rxCount: 0,
+      logPaused: false,
+
+      // Timers for animated tests
+      audioCycleTimer: null,
+      audioCycleStep: 0,
+      chaseTimers: { d1: null, d2: null },
+      chaseSteps: { d1: 0, d2: 0 },
+      loopTimer: null,
+      loopMode: null,
+      loopBlinkState: false,
+      playCueTimer: null,
+      playCueState: false
+    };
+
+    /* =========================================================
+       UTILITY: INLINE STATUS BANNER (No alert() used)
+       ========================================================= */
+    function showBanner(message, type = "info") {
+      const el = document.getElementById("status-banner");
+      el.classList.remove("hidden");
+      const styles = {
+        info: "bg-amber-500/10 border-amber-500/35 text-amber-200",
+        success: "bg-emerald-500/15 border-emerald-500/40 text-emerald-300",
+        warn: "bg-amber-600/20 border-amber-500/50 text-amber-200",
+        error: "bg-red-500/15 border-red-500/40 text-red-300"
+      };
+      el.className = `rounded-xl px-3.5 py-2.5 text-xs font-mono-tech border ${styles[type] || styles.info}`;
+      el.textContent = message;
+    }
+
+    function toHex(num) {
+      return num.toString(16).toUpperCase().padStart(2, "0");
+    }
+
+    /* =========================================================
+       1. INITIAL ENVIRONMENT CHECKS (ON LOAD)
+       ========================================================= */
+    function checkEnvironment() {
+      const secureEl = document.getElementById("badge-secure");
+      if (window.isSecureContext) {
+        secureEl.textContent = "HTTPS / Localhost OK";
+        secureEl.className = "font-mono-tech text-xs font-semibold text-emerald-400";
+      } else {
+        secureEl.textContent = "INSECURE — Web MIDI Blocked";
+        secureEl.className = "font-mono-tech text-xs font-semibold text-red-400";
+        showBanner("Warning: Page is not in a Secure Context (HTTPS or localhost). Chrome blocks Web MIDI on insecure origins.", "error");
+      }
+
+      const midiApiEl = document.getElementById("badge-midi-api");
+      if ("requestMIDIAccess" in navigator) {
+        midiApiEl.textContent = "Supported";
+        midiApiEl.className = "font-mono-tech text-xs font-semibold text-emerald-400";
+      } else {
+        midiApiEl.textContent = "Not Supported in Browser";
+        midiApiEl.className = "font-mono-tech text-xs font-semibold text-red-400";
+      }
+    }
+
+    /* =========================================================
+       2. INITIALIZE AUDIO + WEB MIDI (USER GESTURE)
+       ========================================================= */
+    async function initializeAll() {
+      // --- A) AudioContext Setup ---
+      try {
+        if (!app.audioCtx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          app.audioCtx = new AudioCtx({ latencyHint: "interactive" });
+        }
+        if (app.audioCtx.state === "suspended") {
+          await app.audioCtx.resume();
+        }
+
+        const dest = app.audioCtx.destination;
+        const maxCh = dest.maxChannelCount || 2;
+        const targetCh = Math.min(4, maxCh);
+
+        // Configure discrete multi-channel output
+        dest.channelCount = targetCh;
+        dest.channelCountMode = "explicit";
+        dest.channelInterpretation = "discrete";
+
+        // Create 4-channel merger connected to destination
+        if (!app.merger) {
+          app.merger = app.audioCtx.createChannelMerger(4);
+          app.merger.connect(dest);
+        }
+
+        // Update Channel Count Badge
+        const chBadge = document.getElementById("badge-channels");
+        const ch34Warn = document.getElementById("ch34-warn-badge");
+        if (maxCh >= 4) {
+          chBadge.textContent = `${maxCh} CHANNELS — Master + Cue Ready!`;
+          chBadge.className = "font-mono-tech text-xs font-bold text-emerald-400";
+          ch34Warn.classList.add("hidden");
+          document.querySelectorAll(".ch34-btn").forEach(b => b.classList.remove("opacity-60"));
+        } else {
+          chBadge.textContent = `${maxCh} CHANNELS — Stereo Only (Split-Cue Fallback Needed)`;
+          chBadge.className = "font-mono-tech text-xs font-bold text-amber-400";
+          ch34Warn.classList.remove("hidden");
+          document.querySelectorAll(".ch34-btn").forEach(b => b.classList.add("opacity-60"));
+        }
+
+        // Update Sample Rate & Latency Badge
+        const latMs = app.audioCtx.baseLatency != null
+          ? (app.audioCtx.baseLatency * 1000).toFixed(1)
+          : "N/A";
+        const engBadge = document.getElementById("badge-engine");
+        engBadge.textContent = `${app.audioCtx.sampleRate} Hz • ${latMs} ms`;
+        engBadge.className = "font-mono-tech text-xs font-semibold text-amber-300";
+      } catch (err) {
+        showBanner(`AudioContext Error: ${err.message}`, "error");
+      }
+
+      // --- B) Web MIDI Setup ---
+      if (!("requestMIDIAccess" in navigator)) {
+        showBanner("Audio initialized, but Web MIDI API is not supported in this browser.", "warn");
+        return;
+      }
+
+      try {
+        app.midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+        app.midiAccess.onstatechange = () => populateMidiDevices();
+        populateMidiDevices();
+        showBanner("MIDI & Audio initialized! Ready to test routing, LEDs, and controls.", "success");
+      } catch (err) {
+        showBanner(`Web MIDI Access Error: ${err.message}`, "error");
+      }
+    }
+
+    function populateMidiDevices() {
+      if (!app.midiAccess) return;
+
+      const inSelect = document.getElementById("select-midi-in");
+      const outSelect = document.getElementById("select-midi-out");
+      const ddjInBadge = document.getElementById("badge-ddj-in");
+      const ddjOutBadge = document.getElementById("badge-ddj-out");
+
+      const prevInId = inSelect.value;
+      const prevOutId = outSelect.value;
+
+      inSelect.innerHTML = "";
+      outSelect.innerHTML = "";
+
+      const inputs = Array.from(app.midiAccess.inputs.values());
+      const outputs = Array.from(app.midiAccess.outputs.values());
+
+      // Populate Inputs
+      if (inputs.length === 0) {
+        inSelect.innerHTML = '<option value="">No MIDI Inputs Detected</option>';
+        ddjInBadge.classList.add("hidden");
+        bindMidiInput(null);
+      } else {
+        let ddjInput = null;
+        inputs.forEach(input => {
+          const opt = document.createElement("option");
+          opt.value = input.id;
+          opt.textContent = `${input.name || "Unnamed Input"} (${input.manufacturer || "USB"})`;
+          inSelect.appendChild(opt);
+          if ((input.name || "").toUpperCase().includes("DDJ-400")) {
+            ddjInput = input;
+          }
+        });
+        ddjInBadge.classList.toggle("hidden", !ddjInput);
+        const targetIn = inputs.find(i => i.id === prevInId) || ddjInput || inputs[0];
+        inSelect.value = targetIn.id;
+        bindMidiInput(targetIn);
+      }
+
+      // Populate Outputs
+      if (outputs.length === 0) {
+        outSelect.innerHTML = '<option value="">No MIDI Outputs Detected</option>';
+        ddjOutBadge.classList.add("hidden");
+        app.selectedOutput = null;
+      } else {
+        let ddjOutput = null;
+        outputs.forEach(output => {
+          const opt = document.createElement("option");
+          opt.value = output.id;
+          opt.textContent = `${output.name || "Unnamed Output"} (${output.manufacturer || "USB"})`;
+          outSelect.appendChild(opt);
+          if ((output.name || "").toUpperCase().includes("DDJ-400")) {
+            ddjOutput = output;
+          }
+        });
+        ddjOutBadge.classList.toggle("hidden", !ddjOutput);
+        const targetOut = outputs.find(o => o.id === prevOutId) || ddjOutput || outputs[0];
+        outSelect.value = targetOut.id;
+        app.selectedOutput = targetOut;
+      }
+    }
+
+    function bindMidiInput(inputDevice) {
+      if (app.selectedInput) {
+        app.selectedInput.onmidimessage = null;
+      }
+      app.selectedInput = inputDevice;
+      if (app.selectedInput) {
+        app.selectedInput.onmidimessage = handleMidiMessage;
+      }
+    }
+
+    /* =========================================================
+       3. 4-CHANNEL USB AUDIO ROUTING TESTER
+       ========================================================= */
+    function playToneToChannels(channels, freqs, label) {
+      if (!app.audioCtx || !app.merger) {
+        showBanner('Click "Initialize MIDI & Audio" first to unlock audio.', "warn");
+        return;
+      }
+      if (app.audioCtx.state === "suspended") {
+        app.audioCtx.resume();
+      }
+
+      const now = app.audioCtx.currentTime;
+      const duration = 0.45;
+      const maxCh = app.audioCtx.destination.maxChannelCount || 2;
+
+      channels.forEach((chIndex, idx) => {
+        const osc = app.audioCtx.createOscillator();
+        const gain = app.audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freqs[idx] || freqs[0], now);
+
+        // Smooth envelope to prevent clicks
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.22, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        osc.connect(gain);
+        // ChannelMergerNode inputs are 0-indexed (0..3)
+        gain.connect(app.merger, 0, chIndex);
+
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      });
+
+      const readout = document.getElementById("audio-route-readout");
+      const warnSuffix = channels.some(c => c >= maxCh) ? ` (maxCh=${maxCh})` : "";
+      readout.textContent = `Sent: ${label}${warnSuffix}`;
+    }
+
+    function triggerAudioTest(code) {
+      switch (code) {
+        case "ch1":  playToneToChannels([0], [440], "Ch 1 (Master L)"); break;
+        case "ch2":  playToneToChannels([1], [523.25], "Ch 2 (Master R)"); break;
+        case "ch12": playToneToChannels([0, 1], [440, 523.25], "Ch 1+2 (Master Stereo)"); break;
+        case "ch3":  playToneToChannels([2], [659.25], "Ch 3 (Cue L)"); break;
+        case "ch4":  playToneToChannels([3], [783.99], "Ch 4 (Cue R)"); break;
+        case "ch34": playToneToChannels([2, 3], [659.25, 783.99], "Ch 3+4 (Cue Stereo)"); break;
+      }
+    }
+
+    function toggleAudioCycle() {
+      const btn = document.getElementById("btn-cycle-audio");
+      if (app.audioCycleTimer) {
+        clearInterval(app.audioCycleTimer);
+        app.audioCycleTimer = null;
+        btn.classList.remove("active-toggle");
+        btn.textContent = "Cycle All 4 Channels (1 → 2 → 3 → 4 • 600ms)";
+        return;
+      }
+      if (!app.audioCtx) {
+        showBanner('Click "Initialize MIDI & Audio" first.', "warn");
+        return;
+      }
+      const steps = ["ch1", "ch2", "ch3", "ch4"];
+      app.audioCycleStep = 0;
+      btn.classList.add("active-toggle");
+      btn.textContent = "Stop 4-Channel Cycle";
+      triggerAudioTest(steps[0]);
+      app.audioCycleStep = 1;
+      app.audioCycleTimer = setInterval(() => {
+        triggerAudioTest(steps[app.audioCycleStep % 4]);
+        app.audioCycleStep++;
+      }, 600);
+    }
+
+    async function listAudioOutputDevices() {
+      const listEl = document.getElementById("audio-devices-list");
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+        listEl.textContent = "enumerateDevices() not supported in this browser.";
+        return;
+      }
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const outputs = devices.filter(d => d.kind === "audiooutput");
+        if (outputs.length === 0) {
+          listEl.textContent = "No audiooutput endpoints reported (some mobile browsers hide labels until mic permission is granted).";
+          return;
+        }
+        listEl.innerHTML = outputs.map((d, i) => {
+          const label = d.label || `Audio Output #${i + 1} (label hidden by browser)`;
+          const isDdj = label.toUpperCase().includes("DDJ");
+          return `<div class="${isDdj ? 'text-amber-300 font-bold' : 'text-amber-100/75'} py-0.5">• ${label}</div>`;
+        }).join("");
+      } catch (err) {
+        listEl.textContent = `Error listing devices: ${err.message}`;
+      }
+    }
+
+    /* =========================================================
+       4. DDJ-400 HARDWARE LED OUTPUT TESTER (MIDI OUT)
+       ========================================================= */
+    function sendMidi(status, d1, d2) {
+      if (!app.selectedOutput) return false;
+      try {
+        app.selectedOutput.send([status & 0xFF, d1 & 0x7F, d2 & 0x7F]);
+        return true;
+      } catch (err) {
+        showBanner(`MIDI Send Error: ${err.message}`, "error");
+        return false;
+      }
+    }
+
+    function togglePadChase(deckKey, statusByte, btnId, visId) {
+      const btn = document.getElementById(btnId);
+      const dots = document.getElementById(visId).querySelectorAll(".led-dot");
+
+      if (app.chaseTimers[deckKey]) {
+        clearInterval(app.chaseTimers[deckKey]);
+        app.chaseTimers[deckKey] = null;
+        btn.classList.remove("active-toggle");
+        for (let i = 0; i < 4; i++) {
+          sendMidi(statusByte, i, 0x00);
+          dots[i].classList.remove("lit");
+        }
+        return;
+      }
+
+      if (!app.selectedOutput) {
+        showBanner("No MIDI Output selected. Initialize MIDI first.", "warn");
+        return;
+      }
+
+      btn.classList.add("active-toggle");
+      app.chaseSteps[deckKey] = 0;
+
+      const stepFn = () => {
+        const active = app.chaseSteps[deckKey] % 4;
+        for (let i = 0; i < 4; i++) {
+          const isLit = i === active;
+          sendMidi(statusByte, i, isLit ? 0x7F : 0x00);
+          dots[i].classList.toggle("lit", isLit);
+        }
+        app.chaseSteps[deckKey]++;
+      };
+
+      stepFn();
+      // 120 BPM = 500ms per beat
+      app.chaseTimers[deckKey] = setInterval(stepFn, 500);
+    }
+
+    function setLoopProgressMode(mode) {
+      // Clear existing loop timer
+      if (app.loopTimer) {
+        clearInterval(app.loopTimer);
+        app.loopTimer = null;
+      }
+
+      // Toggle off if clicking the already active mode
+      if (app.loopMode === mode) {
+        app.loopMode = null;
+        document.querySelectorAll(".loop-mode-btn").forEach(b => b.classList.remove("active-toggle"));
+        [0x90, 0x91].forEach(st => {
+          sendMidi(st, 0x10, 0x00);
+          sendMidi(st, 0x11, 0x00);
+        });
+        return;
+      }
+
+      if (!app.selectedOutput) {
+        showBanner("No MIDI Output selected. Initialize MIDI first.", "warn");
+        return;
+      }
+
+      app.loopMode = mode;
+      app.loopBlinkState = true;
+      document.querySelectorAll(".loop-mode-btn").forEach(b => {
+        b.classList.toggle("active-toggle", b.dataset.loopMode === mode);
+      });
+
+      const intervalMs = mode === "fast" ? 180 : 500;
+      const tick = () => {
+        const val = app.loopBlinkState ? 0x7F : 0x00;
+        [0x90, 0x91].forEach(st => {
+          if (mode === "half") {
+            sendMidi(st, 0x10, val);   // Loop IN blinks
+            sendMidi(st, 0x11, 0x00);  // Loop OUT off
+          } else {
+            sendMidi(st, 0x10, val);   // Both blink
+            sendMidi(st, 0x11, val);
+          }
+        });
+        app.loopBlinkState = !app.loopBlinkState;
+      };
+
+      tick();
+      app.loopTimer = setInterval(tick, intervalMs);
+    }
+
+    function togglePlayCueFlash() {
+      const btn = document.getElementById("btn-play-cue-flash");
+      const label = document.getElementById("play-cue-state");
+
+      if (app.playCueTimer) {
+        clearInterval(app.playCueTimer);
+        app.playCueTimer = null;
+        btn.classList.remove("active-toggle");
+        label.textContent = "OFF";
+        [0x90, 0x91].forEach(st => {
+          sendMidi(st, 0x0B, 0x00);
+          sendMidi(st, 0x0C, 0x00);
+        });
+        return;
+      }
+
+      if (!app.selectedOutput) {
+        showBanner("No MIDI Output selected. Initialize MIDI first.", "warn");
+        return;
+      }
+
+      btn.classList.add("active-toggle");
+      label.textContent = "FLASHING";
+      app.playCueState = true;
+
+      const tick = () => {
+        const playVal = app.playCueState ? 0x7F : 0x00;
+        const cueVal = app.playCueState ? 0x00 : 0x7F;
+        [0x90, 0x91].forEach(st => {
+          sendMidi(st, 0x0B, playVal);
+          sendMidi(st, 0x0C, cueVal);
+        });
+        app.playCueState = !app.playCueState;
+      };
+
+      tick();
+      app.playCueTimer = setInterval(tick, 450);
+    }
+
+    function allLedsOff() {
+      // Stop all timers
+      ["d1", "d2"].forEach(k => {
+        if (app.chaseTimers[k]) {
+          clearInterval(app.chaseTimers[k]);
+          app.chaseTimers[k] = null;
+        }
+      });
+      if (app.loopTimer) { clearInterval(app.loopTimer); app.loopTimer = null; }
+      if (app.playCueTimer) { clearInterval(app.playCueTimer); app.playCueTimer = null; }
+      app.loopMode = null;
+
+      // Reset UI toggles
+      document.querySelectorAll(".active-toggle").forEach(el => {
+        if (el.id !== "btn-cycle-audio") el.classList.remove("active-toggle");
+      });
+      document.querySelectorAll(".led-dot").forEach(d => d.classList.remove("lit"));
+      document.getElementById("play-cue-state").textContent = "OFF";
+
+      // Send OFF to all tested notes
+      [0x97, 0x99].forEach(st => {
+        for (let i = 0; i < 4; i++) sendMidi(st, i, 0x00);
+      });
+      [0x90, 0x91].forEach(st => {
+        [0x0B, 0x0C, 0x10, 0x11].forEach(n => sendMidi(st, n, 0x00));
+      });
+    }
+
+    /* =========================================================
+       5. LIVE MIDI INPUT MONITOR & DDJ-400 CONTROL RECOGNIZER
+       ========================================================= */
+    function recognizeDdj400Control(channel, type, num, val) {
+      if (channel === 7 && type === "Note" && num === 0x46) return val > 0 ? "Load 1 (Press)" : "Load 1 (Release)";
+      if (channel === 7 && type === "Note" && num === 0x47) return val > 0 ? "Load 2 (Press)" : "Load 2 (Release)";
+      if (channel === 7 && type === "CC"   && num === 0x40) return val < 64 ? "Browse Knob (CW)" : "Browse Knob (CCW)";
+      if (channel === 7 && type === "Note" && num === 0x41) return val > 0 ? "Browse Push (Press)" : "Browse Push (Release)";
+      if (channel === 7 && type === "CC"   && num === 0x1F) return "Crossfader";
+      if (channel === 1 && type === "Note" && num === 0x0B) return "Deck 1 Play";
+      if (channel === 1 && type === "Note" && num === 0x0C) return "Deck 1 Cue";
+      if (channel === 2 && type === "Note" && num === 0x0B) return "Deck 2 Play";
+      if (channel === 2 && type === "Note" && num === 0x0C) return "Deck 2 Cue";
+      if (channel === 1 && type === "Note" && num === 0x10) return "Deck 1 Loop IN";
+      if (channel === 1 && type === "Note" && num === 0x11) return "Deck 1 Loop OUT";
+      if (channel === 2 && type === "Note" && num === 0x10) return "Deck 2 Loop IN";
+      if (channel === 2 && type === "Note" && num === 0x11) return "Deck 2 Loop OUT";
+      if (channel === 8 && type === "Note" && num <= 0x07)  return `Deck 1 Pad ${num + 1}`;
+      if (channel === 10 && type === "Note" && num <= 0x07) return `Deck 2 Pad ${num + 1}`;
+      return "—";
+    }
+
+    function handleMidiMessage(event) {
+      const [status, d1 = 0, d2 = 0] = event.data;
+      app.rxCount++;
+      document.getElementById("midi-rx-count").textContent = app.rxCount;
+
+      if (app.logPaused) return;
+
+      const cmd = status & 0xF0;
+      const channel = (status & 0x0F) + 1;
+      let type = "Other";
+      if (cmd === 0x90) type = "Note";
+      else if (cmd === 0x80) type = "NoteOff";
+      else if (cmd === 0xB0) type = "CC";
+
+      const label = recognizeDdj400Control(channel, type === "NoteOff" ? "Note" : type, d1, type === "NoteOff" ? 0 : d2);
+      const now = new Date();
+      const ts = `${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}.${String(now.getMilliseconds()).padStart(3, "0")}`;
+      const hexStr = `${toHex(status)} ${toHex(d1)} ${toHex(d2)}`;
+
+      const logEl = document.getElementById("midi-log");
+      if (app.rxCount === 1) logEl.innerHTML = "";
+
+      const row = document.createElement("div");
+      row.className = `grid grid-cols-12 gap-2 px-3 py-1.5 items-center ${label !== "—" ? "bg-amber-500/10 text-amber-200" : "text-zinc-300"}`;
+      row.innerHTML = `
+        <div class="col-span-2 text-amber-200/50 text-[11px]">${ts}</div>
+        <div class="col-span-2 text-amber-300">${hexStr}</div>
+        <div class="col-span-2">Ch ${channel} ${type}</div>
+        <div class="col-span-2">0x${toHex(d1)} (${d1})</div>
+        <div class="col-span-1">${d2}</div>
+        <div class="col-span-3 truncate font-semibold ${label !== "—" ? "text-amber-300" : "text-zinc-500"}">${label}</div>
+      `;
+
+      logEl.prepend(row);
+
+      // Keep log capped at 100 entries for smooth mobile performance
+      while (logEl.children.length > 100) {
+        logEl.removeChild(logEl.lastChild);
+      }
+    }
+
+    /* =========================================================
+       6. EVENT LISTENERS
+       ========================================================= */
+    document.getElementById("btn-init").addEventListener("click", initializeAll);
+
+    document.getElementById("select-midi-in").addEventListener("change", (e) => {
+      if (!app.midiAccess) return;
+      bindMidiInput(app.midiAccess.inputs.get(e.target.value) || null);
+    });
+
+    document.getElementById("select-midi-out").addEventListener("change", (e) => {
+      if (!app.midiAccess) return;
+      app.selectedOutput = app.midiAccess.outputs.get(e.target.value) || null;
+    });
+
+    document.querySelectorAll("[data-audio-test]").forEach(btn => {
+      btn.addEventListener("click", () => triggerAudioTest(btn.dataset.audioTest));
+    });
+    document.getElementById("btn-cycle-audio").addEventListener("click", toggleAudioCycle);
+    document.getElementById("btn-list-audio").addEventListener("click", listAudioOutputDevices);
+
+    document.getElementById("btn-chase-d1").addEventListener("click", () => {
+      togglePadChase("d1", 0x97, "btn-chase-d1", "vis-chase-d1");
+    });
+    document.getElementById("btn-chase-d2").addEventListener("click", () => {
+      togglePadChase("d2", 0x99, "btn-chase-d2", "vis-chase-d2");
+    });
+    document.querySelectorAll(".loop-mode-btn").forEach(btn => {
+      btn.addEventListener("click", () => setLoopProgressMode(btn.dataset.loopMode));
+    });
+    document.getElementById("btn-play-cue-flash").addEventListener("click", togglePlayCueFlash);
+    document.getElementById("btn-all-leds-off").addEventListener("click", allLedsOff);
+
+    document.getElementById("btn-send-raw").addEventListener("click", () => {
+      const st = parseInt(document.getElementById("raw-status").value, 16);
+      const d1 = parseInt(document.getElementById("raw-d1").value, 16);
+      const d2 = parseInt(document.getElementById("raw-d2").value, 16);
+      if ([st, d1, d2].some(isNaN)) {
+        showBanner("Enter valid 2-digit hex values (e.g., 90, 0B, 7F).", "warn");
+        return;
+      }
+      if (sendMidi(st, d1, d2)) {
+        showBanner(`Sent raw MIDI: ${toHex(st)} ${toHex(d1)} ${toHex(d2)}`, "info");
+      } else {
+        showBanner("No MIDI Output selected. Initialize MIDI first.", "warn");
+      }
+    });
+
+    document.getElementById("btn-pause-log").addEventListener("click", (e) => {
+      app.logPaused = !app.logPaused;
+      e.target.textContent = app.logPaused ? "Resume Log" : "Pause Log";
+      e.target.classList.toggle("active-toggle", app.logPaused);
+    });
+
+    document.getElementById("btn-clear-log").addEventListener("click", () => {
+      app.rxCount = 0;
+      document.getElementById("midi-rx-count").textContent = "0";
+      document.getElementById("midi-log").innerHTML =
+        '<div class="p-4 text-center text-amber-200/40">Log cleared. Waiting for MIDI messages...</div>';
+    });
+
+    // Run initial environment checks on load
+    checkEnvironment();
+  </script>
+</body>
+</html>
